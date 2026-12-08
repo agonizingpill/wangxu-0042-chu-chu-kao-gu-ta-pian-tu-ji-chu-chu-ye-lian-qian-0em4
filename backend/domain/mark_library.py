@@ -15,20 +15,54 @@ class KnownGlyph(Glyph):
     ref:reg.Code
     site:reg.Code
     mark_group:reg.MarkGroup
+    # Specific ring/original seal this reference copy was registered for.
+    # Optional for historical trays; when present it must match the site/group.
+    original:reg.Code | None = None
+
+
+def _insert_sql():
+    return (
+        "INSERT INTO known_mark_descriptors(ref,site,mark_group,original,"
+        "strokes,roundness,spacing_mm,forks) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *"
+    )
 
 
 def add(conn,data):
     return conn.execute(
-        "INSERT INTO known_mark_descriptors(ref,site,mark_group,strokes,roundness,spacing_mm,forks) "
-        "VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING *",
-        (data.ref,data.site,data.mark_group.value,data.strokes,data.roundness,data.spacing_mm,data.forks),
+        _insert_sql(),
+        (data.ref,data.site,data.mark_group.value,data.original,
+         data.strokes,data.roundness,data.spacing_mm,data.forks),
     ).fetchone()
+
+
+def upsert(conn,data):
+    """Insert a reference descriptor once; replays return the existing row."""
+    row = conn.execute(
+        "INSERT INTO known_mark_descriptors(ref,site,mark_group,original,"
+        "strokes,roundness,spacing_mm,forks) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (ref) DO NOTHING RETURNING *",
+        (data.ref,data.site,data.mark_group.value,data.original,
+         data.strokes,data.roundness,data.spacing_mm,data.forks),
+    ).fetchone()
+    if row is not None:
+        return row, True
+    existing = conn.execute(
+        "SELECT * FROM known_mark_descriptors WHERE ref=%s",(data.ref,),
+    ).fetchone()
+    return existing, False
+
+
+def count_for_original(conn,original):
+    return conn.execute(
+        "SELECT count(*) AS n FROM known_mark_descriptors WHERE original=%s",(original,),
+    ).fetchone()["n"]
 
 
 def samples(conn,site):
     return conn.execute(
-        "SELECT ref,mark_group,strokes,roundness,spacing_mm,forks FROM known_mark_descriptors "
-        "WHERE site=%s ORDER BY ref LIMIT 180",(site,),
+        "SELECT ref,original,mark_group,strokes,roundness,spacing_mm,forks "
+        "FROM known_mark_descriptors WHERE site=%s ORDER BY ref LIMIT 5000",(site,),
     ).fetchall()
 
 

@@ -2,6 +2,8 @@ import logging
 import signal
 import threading
 import time
+from datetime import date, datetime
+from decimal import Decimal
 
 from psycopg.types.json import Jsonb
 
@@ -12,6 +14,21 @@ from domain.tasks import run
 
 log = logging.getLogger(__name__)
 stop = threading.Event()
+
+
+def json_safe(value):
+    """Coerce psycopg row values (timestamps, decimals, ...) for jsonb storage."""
+    if isinstance(value, dict):
+        return {key: json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(item) for item in value]
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "replace")
+    return value
 
 
 def publish_heartbeat():
@@ -34,7 +51,7 @@ def perform_one() -> bool:
 
         try:
             with conn.transaction():
-                result = Jsonb(run(conn, job["kind"], job["payload"]))
+                result = Jsonb(json_safe(run(conn, job["kind"], job["payload"])))
                 conn.execute(
                     "UPDATE jobs SET status='succeeded', result=%s, completed_at=now() WHERE id=%s",
                     (result, job["id"]),

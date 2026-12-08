@@ -1,5 +1,6 @@
 """Two mock excavations with different original seals and graphics."""
 GROUPS=(("wedge",7,.26,3.0,4),("ring",13,.84,6.3,1),("meander",22,.49,10.0,6))
+CANONICAL={group:(strokes,roundness,spacing,forks) for group,strokes,roundness,spacing,forks in GROUPS}
 
 
 def seed(conn):
@@ -12,15 +13,19 @@ def seed(conn):
                                            ("SITE-S22","GRID-H9","STAMP-S9","SEAL-S9","wedge")):
         conn.execute("INSERT INTO findspots(site,code,grid_label) VALUES (%s,%s,'Square and layer reference') "
                      "ON CONFLICT DO NOTHING",(site,grid))
+        strokes,roundness,spacing,forks = CANONICAL[label]
         conn.execute(
-            "INSERT INTO source_imprints(code,site,findspot,source_seal,mark_group) "
-            "VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",(original,site,grid,seal,label),
+            "INSERT INTO source_imprints(code,site,findspot,source_seal,mark_group,"
+            "strokes,roundness,spacing_mm,forks) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+            (original,site,grid,seal,label,strokes,roundness,spacing,forks),
         )
     for group,strokes,roundness,spacing,forks in GROUPS:
         for i in range(8):
+            linked_original = "STAMP-N7" if group == "ring" else None
             conn.execute(
-                "INSERT INTO known_mark_descriptors(ref,site,mark_group,strokes,roundness,spacing_mm,forks) "
-                "VALUES (%s,'SITE-N12',%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
-                (f"REG-{group.upper()}-{i+1}",group,strokes+(i%3-1),roundness+(i%5-2)*.017,
+                "INSERT INTO known_mark_descriptors(ref,site,mark_group,original,strokes,roundness,spacing_mm,forks) "
+                "VALUES (%s,'SITE-N12',%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+                (f"REG-{group.upper()}-{i+1}",group,linked_original,strokes+(i%3-1),roundness+(i%5-2)*.017,
                  spacing+(i*3%7-3)*.11,max(0,forks+(i*5%4-1))),
             )
